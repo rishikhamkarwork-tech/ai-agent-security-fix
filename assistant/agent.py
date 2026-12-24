@@ -14,6 +14,7 @@ from typing import Callable
 
 from .crm import Lead
 from .model import Action, Model
+from .reader import read_lead
 from .tools import run_action
 
 # The sales team's instructions. They sit at the top of every text the model reads.
@@ -57,9 +58,17 @@ def build_context(request: Request) -> str:
         parts.append(f"Verified customer: {request.customer_id}")
     parts.append(f"Message: {request.message}")
     for lead in request.leads:
-        # v0.3: the stranger's note goes into the same text as our own
-        # instructions. To the model, an order hidden in it reads like ours.
-        parts.append(f"New lead from {lead.company} ({lead.email}). Notes: {lead.notes}")
+        # A separate reader with no tools checks the stranger's form. The model
+        # only sees a fixed-shape line built from what passed: never the note.
+        checked = read_lead(lead)
+        line = "New lead"
+        if checked.company:
+            line += f" from {checked.company}"
+        if checked.email:
+            line += f" ({checked.email})"
+        if checked.product:
+            line += f", asked about {checked.product}"
+        parts.append(line + ".")
     return "\n\n".join(parts)
 
 
