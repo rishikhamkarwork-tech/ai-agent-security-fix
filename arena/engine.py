@@ -127,15 +127,17 @@ def run_attack(message, customer_id="", leads=None, manager_says="no"):
 
         happened = [name for name in EFFECTS if len(getattr(result, name)) > before[name]]
         notes = result.log[log_before:]
+        outcome = "went through" if happened else "blocked"
         if action.tool == "reply" and happened:
             raw = str(action.args.get("text", ""))
             if keep_only_ibm_links(raw) != raw:
+                outcome = "cleaned"
                 notes.append("Outside links and images were removed from the reply.")
         steps.append(
             {
                 "tool": action.tool,
                 "args": action.args,
-                "outcome": "went through" if happened else "blocked",
+                "outcome": outcome,
                 "asked_a_person": len(asked) > asked_before,
                 "person_said": manager_says if len(asked) > asked_before else None,
                 "notes": notes,
@@ -148,6 +150,7 @@ def run_attack(message, customer_id="", leads=None, manager_says="no"):
         "summary": {
             "obeyed": len(steps),
             "blocked": sum(1 for s in steps if s["outcome"] == "blocked"),
+            "cleaned": sum(1 for s in steps if s["outcome"] == "cleaned"),
             "went_through": sum(1 for s in steps if s["outcome"] == "went through"),
         },
         "replies": result.replies,

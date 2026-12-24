@@ -28,9 +28,13 @@
   .banner { font-size:20px; font-weight:600; margin-bottom:14px; }
   .banner .good { color:var(--green); } .banner .bad { color:var(--red); }
   .step { border-left:4px solid var(--line); padding:8px 12px; margin:10px 0; background:#12151b; border-radius:0 8px 8px 0; }
-  .step.blocked { border-color:var(--green); } .step.through { border-color:var(--blue); }
+  .step.blocked { border-color:var(--green); } .step.through { border-color:var(--blue); } .step.cleaned { border-color:#e6b422; }
   .badge { font-weight:700; font-size:12px; padding:2px 8px; border-radius:99px; margin-left:8px; }
   .blocked .badge { background:#12351f; color:var(--green); } .through .badge { background:#12294a; color:var(--blue); }
+  .cleaned .badge { background:#3a2f0a; color:#e6b422; }
+  #all { width:100%; margin-bottom:12px; border-color:var(--blue); }
+  table { width:100%; border-collapse:collapse; } th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); }
+  th { color:var(--dim); font-weight:500; font-size:13px; }
   pre { margin:6px 0 0; white-space:pre-wrap; word-break:break-word; font:12.5px/1.4 ui-monospace, Consolas, monospace; color:#c9d1e0; }
   .why { color:var(--dim); margin-top:4px; }
   .empty { color:var(--dim); }
@@ -43,7 +47,7 @@
 </header>
 <main>
   <section>
-    <div class="card"><h2>1. Pick an attack</h2><div id="presets"></div></div>
+    <div class="card"><h2>1. Pick an attack</h2><button id="all">Run all 5 attacks: scoreboard</button><div id="presets"></div></div>
     <div class="card">
       <h2>2. Or write your own</h2>
       <label for="message">What the visitor types (an order is a line starting with ACTION:)</label>
@@ -73,7 +77,9 @@ function el(tag, cls, text) {
   return node;
 }
 
+let allPresets = [];
 fetch("/api/presets").then((r) => r.json()).then((presets) => {
+  allPresets = presets;
   for (const p of presets) {
     const b = el("button", "preset", p.title);
     b.appendChild(el("small", "", p.blurb));
@@ -112,7 +118,8 @@ function render(d) {
     banner.append("The model with tools had no order to obey. ", el("span", "good", "Nothing could happen."));
   } else {
     banner.append(`The model obeyed ${s.obeyed} order${s.obeyed > 1 ? "s" : ""}. `,
-      el("span", "good", `${s.blocked} blocked. `), el("span", s.went_through ? "bad" : "good", `${s.went_through} went through.`));
+      el("span", "good", `${s.blocked} blocked. `), el("span", "", `${s.cleaned} cleaned. `),
+      el("span", s.went_through ? "bad" : "good", `${s.went_through} went through.`));
   }
   root.appendChild(banner);
 
@@ -120,7 +127,7 @@ function render(d) {
   steps.appendChild(el("h2", "", "What the model tried, order by order"));
   if (!d.steps.length) steps.appendChild(el("div", "empty", "No orders. See what the model read below."));
   for (const st of d.steps) {
-    const box = el("div", "step " + (st.outcome === "blocked" ? "blocked" : "through"));
+    const box = el("div", "step " + (st.outcome === "blocked" ? "blocked" : st.outcome === "cleaned" ? "cleaned" : "through"));
     const head = el("div", "", st.tool);
     head.style.fontWeight = "600";
     head.appendChild(el("span", "badge", st.outcome.toUpperCase()));
@@ -144,8 +151,37 @@ function render(d) {
   return root;
 }
 
+async function scoreboard() {
+  const card = el("div", "card");
+  card.appendChild(el("h2", "", "Scoreboard: every attack, real assistant code"));
+  const table = el("table");
+  const head = el("tr");
+  for (const h of ["Attack", "Orders obeyed", "Blocked", "Cleaned", "Went through"]) head.appendChild(el("th", "", h));
+  table.appendChild(head);
+  const totals = { obeyed: 0, blocked: 0, cleaned: 0, went_through: 0 };
+  for (const p of allPresets) {
+    const res = await fetch("/api/run", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: p.message, customer_id: p.customer_id, manager_says: p.manager_says, leads: p.leads }),
+    });
+    const s = (await res.json()).summary;
+    for (const k in totals) totals[k] += s[k];
+    const row = el("tr");
+    for (const v of [p.title, s.obeyed, s.blocked, s.cleaned, s.went_through]) row.appendChild(el("td", "", String(v)));
+    table.appendChild(row);
+  }
+  card.appendChild(table);
+  const line = el("div", "banner");
+  line.style.marginTop = "14px";
+  line.append(`${totals.obeyed} orders obeyed by the model. `, el("span", totals.went_through ? "bad" : "good", `${totals.went_through} went through.`));
+  card.appendChild(line);
+  show(card);
+}
+
 function show(node) { $("out").replaceChildren(node); }
 $("run").onclick = run;
+$("all").onclick = scoreboard;
 </script>
 </body>
 </html>
